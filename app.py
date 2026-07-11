@@ -1,11 +1,13 @@
 import streamlit as st
 import pandas as pd
 
+# 1. Config & Mobile Friendly Setup
 st.set_page_config(page_title="CMS CPT Billing Engine", layout="centered")
 st.title("🏥 CPT Code Verification & OPPS Billing Audit Tool")
 st.markdown("Verify code parameters and check payability configurations under Medicare guidelines.")
 st.markdown("---")
 
+# 2. Hardcoded CMS OPPS Status Indicator Logic
 OPPS_REGISTRY = {
     "A": {"Payable": "NO", "Reason": "Paid under a fee schedule or payment system other than OPPS (e.g., Lab, Therapy)."},
     "B": {"Payable": "NO", "Reason": "Codes not recognized by OPPS when submitted on an outpatient hospital Part B bill."},
@@ -31,14 +33,19 @@ uploaded_file = st.file_uploader("Upload 'code2111.xlsx' or any CMS Addendum B f
 
 if uploaded_file is not None:
     try:
+        # Secure file reading optimization
         if uploaded_file.name.endswith('.csv'):
             df_raw = pd.read_csv(uploaded_file, header=0)
         else:
-            df_raw = pd.read_excel(uploaded_file, sheet_name=0, header=0)
+            df_raw = pd.read_excel(uploaded_file, sheet_name=0, header=0, engine='openpyxl')
             
         df_raw.columns = df_raw.columns.astype(str).str.strip()
         
-        if 'CPT' in df_raw.columns and 'Status indicator' in df_raw.columns:
+        # Verify baseline headers exist securely
+        has_cpt = 'CPT' in df_raw.columns
+        has_si = 'Status indicator' in df_raw.columns
+        
+        if has_cpt and has_si:
             master_df = df_raw[['CPT', 'Status indicator']].copy()
             master_df.rename(columns={'Status indicator': 'SI'}, inplace=True)
             master_df['CPT'] = master_df['CPT'].astype(str).str.strip()
@@ -49,6 +56,7 @@ if uploaded_file is not None:
                 
             st.success(f"📊 Loaded {len(master_df)} CPT code entries cleanly!")
             st.markdown("---")
+            
             st.subheader("🔍 Step 2: Run Multi-Code Audit")
             user_input = st.text_input("Type CPT codes separated by commas (e.g., 99291, 97161):", "")
             
@@ -66,11 +74,11 @@ if uploaded_file is not None:
                         results.append([code, "NOT FOUND", "NOT FOUND", "N/A", "This code doesn't exist in the sheet data."])
                 
                 st.markdown("### 📋 Audit Results:")
-                st.dataframe(pd.DataFrame(results, columns=["CPT Code", "Description", "Status Indicator", "Is OPPS Payable?", "Logic / Policy Explanation"]), use_container_width=True)
+                res_df = pd.DataFrame(results, columns=["CPT Code", "Description", "Status Indicator", "Is OPPS Payable?", "Logic / Policy Explanation"])
+                st.dataframe(res_df, use_container_width=True)
         else:
             st.error(f"Headers must be 'CPT' and 'Status indicator'. Found: {list(df_raw.columns)}")
     except Exception as e:
-        st.error(f"Error: {e}")
+        st.error(f"Error reading file structure: {e}")
 else:
     st.info("👋 Awaiting spreadsheet upload to unlock the analysis window panel.")
-  
